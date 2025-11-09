@@ -1,0 +1,66 @@
+<!doctype html>
+<html>
+<head><meta charset="utf-8"><title>PM Tool</title></head>
+<body>
+<h1>Simple PM Tool</h1>
+<input id="projectTitle" placeholder="New project title">
+<button onclick="createProject()">Create Project</button>
+
+<div id="projects"></div>
+
+<script src="/socket.io/socket.io.js"></script>
+<script>
+const socket = io();
+async function createProject(){
+  const title = document.getElementById('projectTitle').value;
+  const res = await fetch('/api/projects', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({title})});
+  const proj = await res.json();
+  renderProjects();
+}
+async function renderProjects(){
+  const res = await fetch('/api/projects');
+  const projects = await res.json();
+  const wrap = document.getElementById('projects'); wrap.innerHTML = '';
+  projects.forEach(p=>{
+    const div = document.createElement('div');
+    div.innerHTML = `<h3>${p.title}</h3>
+      <input placeholder="Task title" id="task-${p.id}"><button onclick="createTask('${p.id}')">Add Task</button>
+      <div id="tasks-${p.id}"></div>`;
+    wrap.appendChild(div);
+    socket.emit('joinProject', p.id);
+    // load tasks for this project (simple filter)
+    fetch('/api/projects').then(()=>fetchTasks(p.id));
+  });
+}
+async function createTask(projectId){
+  const title = document.getElementById('task-'+projectId).value;
+  const res = await fetch(`/api/projects/${projectId}/tasks`, {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({title})});
+  const task = await res.json();
+  fetchTasks(projectId);
+}
+async function fetchTasks(projectId){
+  // tasks are in server memory; fetch project then display its boards (task ids)
+  const res = await fetch('/api/projects');
+  const projects = await res.json();
+  const p = projects.find(x=>x.id===projectId);
+  const wrap = document.getElementById('tasks-'+projectId);
+  wrap.innerHTML = '';
+  if(!p) return;
+  for(const id of p.boards){
+    // fetch task? we don't have endpoint for single task, but server returns tasks on update via socket.
+    wrap.innerHTML += `<div id="task-${id}">Task id: ${id}</div>`;
+  }
+}
+socket.on('task:created', (task) => {
+  // show a simple alert or append to DOM
+  alert('Task created: '+task.title);
+  renderProjects();
+});
+socket.on('task:updated', (task) => {
+  alert('Task updated: '+task.title);
+  renderProjects();
+});
+renderProjects();
+</script>
+</body>
+</html>
